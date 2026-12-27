@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
-const API = 'http://localhost:8080'
+// API configuration for local and production deployment
+const API = (import.meta.env.VITE_API_URL || 'http://localhost:8080').replace(/\/$/, '')
+const WS = API.replace(/^http/, 'ws')
 
 function App() {
   const [match, setMatch] = useState(null)
@@ -16,6 +18,7 @@ function App() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('krikbuzzUser')) || null
@@ -46,6 +49,7 @@ function App() {
 
   async function readResponse(response) {
     const text = await response.text()
+
     try {
       return JSON.parse(text)
     } catch {
@@ -58,6 +62,7 @@ function App() {
     return data?.error || data?.message || fallback
   }
 
+  // LOGIN
   async function handleLogin(e) {
     e.preventDefault()
     setAuthError('')
@@ -89,6 +94,7 @@ function App() {
     }
   }
 
+  // LOGOUT
   function handleLogout() {
     localStorage.removeItem('krikbuzzToken')
     localStorage.removeItem('krikbuzzUser')
@@ -96,6 +102,7 @@ function App() {
     setChatMessage('')
   }
 
+  // LEADERBOARD
   async function loadLeaderboard() {
     if (!match) return
 
@@ -113,6 +120,7 @@ function App() {
     }
   }
 
+  // SUBMIT PREDICTION
   async function submitPrediction(e) {
     e.preventDefault()
     setPredictionMessage('')
@@ -218,7 +226,7 @@ function App() {
     }
   }
 
-  // ASK THE MATCH USING GEMINI AI
+  // ASK MATCH USING AI
   async function askMatch(e) {
     e.preventDefault()
     setAnswer('')
@@ -264,6 +272,7 @@ function App() {
     }
   }
 
+  // LOAD MATCH AND CONNECT WEBSOCKET
   useEffect(() => {
     let socket
     let active = true
@@ -293,9 +302,14 @@ function App() {
     async function loadMatch() {
       try {
         const matchResponse = await fetch(`${API}/api/matches`)
+
+        if (!matchResponse.ok) {
+          throw new Error('Unable to load matches')
+        }
+
         const matches = await matchResponse.json()
 
-        if (!matches.length || !active) return
+        if (!Array.isArray(matches) || !matches.length || !active) return
 
         const currentMatch = matches[0]
         setMatch(currentMatch)
@@ -304,6 +318,10 @@ function App() {
           fetch(`${API}/api/matches/${currentMatch.id}/scoreboard`),
           fetch(`${API}/api/matches/${currentMatch.id}/balls?since=0`)
         ])
+
+        if (!scoreResponse.ok || !ballsResponse.ok) {
+          throw new Error('Unable to load match data')
+        }
 
         const scoreData = await scoreResponse.json()
         const ballsData = await ballsResponse.json()
@@ -328,8 +346,9 @@ function App() {
         loadAICommentary(currentMatch.id)
         loadChat(currentMatch.id)
 
+        // PRODUCTION WEBSOCKET CONNECTION
         socket = new WebSocket(
-          `ws://localhost:8080/ws?matchId=${currentMatch.id}&since=${latestSeq}`
+          `${WS}/ws?matchId=${currentMatch.id}&since=${latestSeq}`
         )
 
         socket.onopen = () => {
@@ -345,32 +364,39 @@ function App() {
         }
 
         socket.onmessage = async (event) => {
-          const message = JSON.parse(event.data)
+          try {
+            const message = JSON.parse(event.data)
 
-          if (message.type !== 'ball') return
+            if (message.type !== 'ball') return
 
-          const newBall = message.ball
+            const newBall = message.ball
 
-          if (!active) return
+            if (!active) return
 
-          setBalls(previous =>
-            [newBall, ...previous].slice(0, 12)
-          )
+            setBalls(previous =>
+              [newBall, ...previous].slice(0, 12)
+            )
 
-          setLastSeq(newBall.seq)
+            setLastSeq(newBall.seq)
 
-          const updatedScore = await fetch(
-            `${API}/api/matches/${currentMatch.id}/scoreboard`
-          )
+            const updatedScore = await fetch(
+              `${API}/api/matches/${currentMatch.id}/scoreboard`
+            )
 
-          if (active) {
-            setScore(await updatedScore.json())
-            loadAICommentary(currentMatch.id)
+            if (updatedScore.ok && active) {
+              setScore(await updatedScore.json())
+              loadAICommentary(currentMatch.id)
+            }
+          } catch (error) {
+            console.error('WebSocket message error:', error)
           }
         }
       } catch (error) {
         console.error('Unable to load match:', error)
-        if (active) setConnection('Backend unavailable')
+
+        if (active) {
+          setConnection('Backend unavailable')
+        }
       }
     }
 
@@ -378,7 +404,10 @@ function App() {
 
     return () => {
       active = false
-      if (socket) socket.close()
+
+      if (socket) {
+        socket.close()
+      }
     }
   }, [])
 
@@ -492,7 +521,7 @@ function App() {
           </div>
         </section>
 
-        {/* GEMINI AI COMMENTARY */}
+        {/* AI COMMENTARY */}
         <section className="ai-commentary-section">
           <div className="section-heading">
             <div>
@@ -589,6 +618,7 @@ function App() {
               <p>CONNECT WITH OTHER FANS</p>
               <h2>💬 Fan Chat</h2>
             </div>
+
             <span className="live-badge">● FAN ZONE</span>
           </div>
 
