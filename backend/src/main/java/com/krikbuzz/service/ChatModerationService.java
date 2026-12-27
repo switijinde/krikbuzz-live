@@ -44,9 +44,11 @@ public class ChatModerationService {
 
             System.out.println("Gemini Moderation Result: " + result);
 
-            if (result == null || result.isBlank()) {
-                return localModeration(message);
-            }
+            if (result == null || result.isBlank()
+        || result.toLowerCase(Locale.ROOT).contains("unavailable")) {
+    System.out.println("Gemini unavailable. Using local moderation.");
+    return localModeration(message);
+}
 
             return result.trim().toUpperCase(Locale.ROOT)
                     .startsWith("ALLOW");
