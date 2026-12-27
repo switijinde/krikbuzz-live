@@ -1,0 +1,25 @@
+
+# Java / Maven
+**/target/
+**/*.log
+**/.classpath
+**/.project
+**/.settings/
+
+# Node
+**/node_modules/
+**/dist/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
